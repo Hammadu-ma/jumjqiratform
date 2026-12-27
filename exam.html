@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
@@ -875,9 +875,9 @@
         }
         
         function escapeHtml(str) { if (!str) return ''; return String(str).replace(/[&<>]/g, m => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;' }[m])); }
-        function getQiratNames(student) { return (student.schedules || []).map(s => s.qirat_name).filter(Boolean); }
+        function getQiratNames(student) { return (student.schedules || []).map(s => s?.qirat_name).filter(Boolean); }
         function getStudentExamScores(studentId, qiratName) { const studentScores = examScores.get(studentId) || {}; return studentScores[qiratName] || {}; }
-        function calculatePercentage(score, outOf) { if (score === null || score === '' || !outOf) return null; return Math.round((parseFloat(score) / outOf) * 100); }
+        function calculatePercentage(score, outOf) { if (score === null || score === undefined || score === '' || !outOf) return null; return Math.round((parseFloat(score) / outOf) * 100); }
         function calculateTotalPoints(scores, assessments) { let total = 0; for (let i = 0; i < assessments.length; i++) { const score = scores[`assessment${i+1}`]; if (score !== null && score !== '' && !isNaN(score)) total += parseFloat(score); } return total; }
         function calculateTotalPossible(assessments) { return assessments.reduce((sum, a) => sum + a.outOf, 0); }
         function calculateAverage(scores, assessments) { let totalPercent = 0, count = 0; for (let i = 0; i < assessments.length; i++) { const score = scores[`assessment${i+1}`]; if (score !== null && score !== '' && !isNaN(score)) { const percent = calculatePercentage(parseFloat(score), assessments[i].outOf); if (percent !== null) { totalPercent += percent; count++; } } } return count > 0 ? Math.round(totalPercent / count) : null; }
@@ -1042,10 +1042,10 @@
                         id: docSnap.id, 
                         full_name: data.full_name || 'N/A', 
                         gender: data.gender || 'Not Specified', 
-                        phone: data.phone || '', 
+                        phone: String(data.phone || ''), 
                         department: data.department || 'Other', 
                         batch: data.batch || 'General', 
-                        schedules: data.schedules || [] 
+                        schedules: Array.isArray(data.schedules) ? data.schedules : Object.values(data.schedules || {}) 
                     }); 
                 });
                 await loadQiratAssessmentConfigs();
@@ -1084,7 +1084,13 @@
             renderCurrentView();
         }
         
+        // Charts are optional: if the chart library is blocked or fails, students and marks must still work
         function renderCharts() {
+            if (typeof Chart === 'undefined') { console.warn('Chart library not loaded - charts skipped'); return; }
+            try { drawCharts(); } catch(e) { console.warn('Could not draw charts', e); }
+        }
+
+        function drawCharts() {
             const scores = [];
             examScores.forEach((studentScores, studentId) => {
                 const student = allStudents.find(s => s.id === studentId);
@@ -1530,7 +1536,7 @@
                     const ass = assessments[a];
                     const score = scores[`assessment${a+1}`];
                     const percent = calculatePercentage(score, ass.outOf);
-                    assessmentRows += `<tr><td class="py-2 text-left text-xs">${escapeHtml(ass.name)}</span></td><td class="py-2 text-center">${isEditMode ? `<input type="number" class="score-input editable" data-student="${studentId}" data-qirat="${q}" data-assessment="${a+1}" value="${score !== null ? score : ''}" step="0.5" min="0" max="${ass.outOf}" style="width:60px;" onchange="autoSaveScoreKeepOpen('${studentId}', '${q}', ${a+1}, this.value, ${qiratIndex})">` : `<span class="font-semibold text-sm">${score !== null ? score : '-'}</span>`}</span></td><td class="py-2 text-center text-xs">/${ass.outOf}</span></td><td class="py-2 text-center text-xs ${percent >= 70 ? 'text-emerald-400' : 'text-yellow-400'}">${percent !== null ? percent+'%' : '-'}</span></td></tr>`;
+                    assessmentRows += `<tr><td class="py-2 text-left text-xs">${escapeHtml(ass.name)}</span></td><td class="py-2 text-center">${isEditMode ? `<input type="number" class="score-input editable" data-student="${studentId}" data-qirat="${q}" data-assessment="${a+1}" value="${score ?? ''}" step="0.5" min="0" max="${ass.outOf}" style="width:60px;" onchange="autoSaveScoreKeepOpen('${studentId}', '${q}', ${a+1}, this.value, ${qiratIndex})">` : `<span class="font-semibold text-sm">${score ?? '-'}</span>`}</span></td><td class="py-2 text-center text-xs">/${ass.outOf}</span></td><td class="py-2 text-center text-xs ${percent >= 70 ? 'text-emerald-400' : 'text-yellow-400'}">${percent !== null ? percent+'%' : '-'}</span></td></tr>`;
                 }
                 dropdownContent.innerHTML = `<div class="overflow-x-auto"><table class="assessment-table"><thead><tr><th class="text-left">Assessment</th><th>Score</th><th>Out Of</th><th>%</th></tr></thead><tbody>${assessmentRows}<tr class="bg-indigo-500/10"><td class="py-2 font-semibold text-left text-xs">Summary</span><td class="py-2 text-center font-bold text-purple-400 text-sm">${totalPoints}/${totalPossible}</span><td class="py-2 text-center"><td class="py-2 text-center font-bold text-indigo-400 text-sm">${avg !== null ? avg+'%' : '-'}</span></tr></tbody></table></div>`;
             }
@@ -1606,7 +1612,7 @@
                     const ass = assessments[a];
                     const score = scores[`assessment${a+1}`];
                     const percent = calculatePercentage(score, ass.outOf);
-                    assessmentRows += `<tr><td class="py-2 text-left text-xs">${escapeHtml(ass.name)}</span></td><td class="py-2 text-center">${isEditMode ? `<input type="number" class="score-input editable" data-student="${studentId}" data-qirat="${q}" data-assessment="${a+1}" value="${score !== null ? score : ''}" step="0.5" min="0" max="${ass.outOf}" style="width:60px;" onchange="autoSaveScoreKeepOpen('${studentId}', '${q}', ${a+1}, this.value, ${i})">` : `<span class="font-semibold text-sm">${score !== null ? score : '-'}</span>`}</span></td><td class="py-2 text-center text-xs">/${ass.outOf}</span></td><td class="py-2 text-center text-xs ${percent >= 70 ? 'text-emerald-400' : 'text-yellow-400'}">${percent !== null ? percent+'%' : '-'}</span></td></tr>`;
+                    assessmentRows += `<tr><td class="py-2 text-left text-xs">${escapeHtml(ass.name)}</span></td><td class="py-2 text-center">${isEditMode ? `<input type="number" class="score-input editable" data-student="${studentId}" data-qirat="${q}" data-assessment="${a+1}" value="${score ?? ''}" step="0.5" min="0" max="${ass.outOf}" style="width:60px;" onchange="autoSaveScoreKeepOpen('${studentId}', '${q}', ${a+1}, this.value, ${i})">` : `<span class="font-semibold text-sm">${score ?? '-'}</span>`}</span></td><td class="py-2 text-center text-xs">/${ass.outOf}</span></td><td class="py-2 text-center text-xs ${percent >= 70 ? 'text-emerald-400' : 'text-yellow-400'}">${percent !== null ? percent+'%' : '-'}</span></td></tr>`;
                 }
                 
                 qiratListHtml += `<div class="qirat-list-card">
@@ -1766,7 +1772,7 @@
         
         window.saveQiratSettings = async (qirat) => {
             const assessments = [];
-            const inputs = document.querySelectorAll(`[data-qirat="${qirat}"]`);
+            const inputs = document.querySelectorAll(`#settingsContent [data-qirat="${qirat}"]`);
             const tempMap = {};
             inputs.forEach(input => { const idx = parseInt(input.dataset.idx); const field = input.dataset.field; if (!tempMap[idx]) tempMap[idx] = {}; tempMap[idx][field] = field === 'outOf' ? parseInt(input.value) : input.value; });
             for (let i = 0; i < Object.keys(tempMap).length; i++) { if (tempMap[i].name && tempMap[i].outOf) assessments.push({ name: tempMap[i].name, outOf: tempMap[i].outOf }); }
@@ -1791,7 +1797,7 @@
                 btn.classList.remove('bg-emerald-600'); 
                 btn.classList.add('bg-slate-700'); 
             }
-            if (currentStudentId && document.getElementById('studentModal').classList.contains('active')) {
+            if (currentStudentId && !document.getElementById('studentModal').classList.contains('hidden')) {
                 openStudentModal(currentStudentId);
             }
         };
