@@ -1549,13 +1549,12 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js";
 
 const firebaseConfig = {
-  apiKey: "AIzaSyBcbw0Ac74NPoIN7vtDwj74MfIpqLDTO6c",
-  authDomain: "where-technology-d6b2b.firebaseapp.com",
-  projectId: "where-technology-d6b2b",
-  storageBucket: "where-technology-d6b2b.firebasestorage.app",
-  messagingSenderId: "955465380633",
-  appId: "1:955465380633:web:0983b9d40465b5a02b8b88",
-  measurementId: "G-DHF10HRN1E"
+  apiKey: "AIzaSyAR_g5y04YAGCrTvZCowrE7hw8h7k1du08",
+  authDomain: "jujm-qirat.firebaseapp.com",
+  projectId: "jujm-qirat",
+  storageBucket: "jujm-qirat.firebasestorage.app",
+  messagingSenderId: "253413984903",
+  appId: "1:253413984903:web:c1577e0fdef1711f960622"
 };
 
 const STUDENTS = "students";
@@ -4838,7 +4837,8 @@ async function stampEnrollment(uid, slugs, opts){
 // ================================================================
 // Admin access control — who can open what
 // Stored on /admins/{uid}.permissions as { students:{all,bulk,individual}, teachers:{…}, subject:{overview,roster,results,grading,settings,enroll}, admins:{manage} }.
-// An admin document WITHOUT a `permissions` field (created before this feature) keeps full access, so nobody is locked out.
+// The role set in the main app (super-admin / admin / viewer) is the upper limit: `permissions` can narrow it, never widen it.
+// An admin document WITHOUT a `permissions` field gets everything its role allows.
 // ================================================================
 const PERM_GROUPS = [
   {id:'students', title:'Student operations', short:'Students', items:[['students.all','All students'],['students.bulk','Bulk import'],['students.individual','Add individually']]},
@@ -4851,10 +4851,29 @@ const PERM_BY_TAB = {
   tabStuAll:'students.all', tabStuBulk:'students.bulk', tabStuIndiv:'students.individual',
   tabTeachAll:'teachers.all', tabTeachBulk:'teachers.bulk', tabTeachIndiv:'teachers.individual',
 };
-let access = {legacy:true, perms:new Set(ALL_PERMS)};
+// Nothing is allowed until the signed-in admin's own record has been read.
+let access = {legacy:false, perms:new Set()};
+
+function isSuperRole(role){ return role === 'super-admin' || role === 'super'; }
+function permsForRole(role){
+  if(isSuperRole(role)) return new Set(ALL_PERMS);
+  if(role === 'viewer') return new Set(['subject.overview']);   // the only screen without editing controls
+  return new Set(ALL_PERMS.filter(k => k !== 'admins.manage'));  // 'admin', and no role (the main app treats that as admin)
+}
+// What an admin may actually do: their saved permissions, limited by their role.
+function effectivePerms(data){
+  const allowed = permsForRole(data && data.role), saved = permsFromDoc(data);
+  return saved === null ? allowed : new Set([...saved].filter(k => allowed.has(k)));
+}
+// Role to save, using the main app's names. Someone who stays within viewer access stays a viewer.
+function roleForPerms(perms, currentRole){
+  if(perms.has('admins.manage')) return 'super-admin';
+  if(currentRole === 'viewer' && [...perms].every(k => permsForRole('viewer').has(k))) return 'viewer';
+  return 'admin';
+}
 
 function permsFromDoc(data){
-  if(!data || !data.permissions || typeof data.permissions !== 'object') return null;   // legacy admin → full access
+  if(!data || !data.permissions || typeof data.permissions !== 'object') return null;   // no saved permissions → decided by role
   const set = new Set();
   PERM_GROUPS.forEach(g => {
     const grp = data.permissions[g.id];
@@ -4868,8 +4887,7 @@ function permsToDoc(set){
   return out;
 }
 function setAccess(data){
-  const p = permsFromDoc(data);
-  access = {legacy: p === null, perms: p === null ? new Set(ALL_PERMS) : p};
+  access = {legacy: permsFromDoc(data) === null, perms: effectivePerms(data)};
 }
 function can(perm){ return access.perms.has(perm); }
 function canAny(prefix){ return ALL_PERMS.some(k => k.startsWith(prefix) && access.perms.has(k)); }
@@ -4968,7 +4986,7 @@ async function loadAdmins(){
   allAdmins.sort((a,b) => String(a.name || a.email || a.uid).localeCompare(String(b.name || b.email || b.uid), undefined, {sensitivity:'base'}));
   adminsLoaded = true;
 }
-function adminPerms(a){ const p = permsFromDoc(a); return p === null ? new Set(ALL_PERMS) : p; }
+function adminPerms(a){ return effectivePerms(a); }
 function accessChips(a){
   const p = adminPerms(a);
   if(ALL_PERMS.every(k => p.has(k))) return '<span class="chip gold">Full access</span>';
@@ -4995,7 +5013,7 @@ function renderAdminsScreen(){
       <td>${esc(a.name || '—')} ${isMe ? '<span class="chip gold">You</span>' : ''}</td>
       <td class="mono">${esc(a.email || a.uid)}</td>
       <td>${accessChips(a)}</td>
-      <td>${manager ? '<span class="chip">Super admin</span>' : '<span class="chip muted">Admin</span>'}</td>
+      <td>${manager ? '<span class="chip">Super admin</span>' : `<span class="chip muted">${a.role === 'viewer' ? 'Viewer' : 'Admin'}</span>`}</td>
       <td><button class="btn btn-secondary btn-sm admEdit">Edit access</button></td>
       <td><button class="btn btn-danger btn-sm admDelete" ${isMe ? 'disabled' : ''}>Delete</button></td>
     </tr>`;
@@ -5054,7 +5072,7 @@ $('admSaveBtn').addEventListener('click', async () => {
   setBox('admError',''); setBox('adminsOk',''); setBox('adminsError','');
   const name = $('admName').value.trim(), email = $('admEmail').value.trim().toLowerCase(), password = $('admPassword').value.trim();
   const perms = readPermGroups();
-  const role = perms.has('admins.manage') ? 'super' : 'admin';
+  const role = roleForPerms(perms, adminEditing && adminEditing.role);
   if(!name && !adminEditing){ setBox('admError', 'Enter a name.'); return; }
   const me = auth.currentUser ? auth.currentUser.uid : null;
   const btn = $('admSaveBtn');
@@ -5066,7 +5084,7 @@ $('admSaveBtn').addEventListener('click', async () => {
       if(name) payload.name = name;
       if(!adminEditing.email && email) payload.email = email;
       await setDoc(doc(db, 'admins', adminEditing.uid), payload, {merge:true});
-      if(adminEditing.uid === me){ setAccess({permissions: payload.permissions}); }
+      if(adminEditing.uid === me){ setAccess(payload); }
       setBox('adminsOk', `Saved ${name || adminEditing.name || adminEditing.email || adminEditing.uid}'s access.`, 'ok');
     }else{
       if(!/^\S+@\S+\.\S+$/.test(email)){ setBox('admError', 'Enter a valid email.'); return; }

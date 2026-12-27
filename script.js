@@ -23,12 +23,12 @@ import {
 
 // Firebase Config (Replace with your actual config)
 const firebaseConfig = {
-    apiKey: "AIzaSyABC123DEF456GHI789JKL012MNO345PQR",
-    authDomain: "unified-student-growth.firebaseapp.com",
-    projectId: "unified-student-growth",
-    storageBucket: "unified-student-growth.appspot.com",
-    messagingSenderId: "123456789012",
-    appId: "1:123456789012:web:abcdef1234567890"
+    apiKey: "AIzaSyAR_g5y04YAGCrTvZCowrE7hw8h7k1du08",
+    authDomain: "jujm-qirat.firebaseapp.com",
+    projectId: "jujm-qirat",
+    storageBucket: "jujm-qirat.firebasestorage.app",
+    messagingSenderId: "253413984903",
+    appId: "1:253413984903:web:c1577e0fdef1711f960622"
 };
 
 // Initialize Firebase
